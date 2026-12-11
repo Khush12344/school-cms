@@ -1,0 +1,347 @@
+// School Website + Simple CMS - Multi-Tenant SaaS database schema (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum BoardType {
+  CBSE
+  STATE_BOARD
+}
+
+enum NoticeCategory {
+  HOLIDAY
+  TRIP
+  EXAM
+  ADMISSION
+  CIRCULAR
+}
+
+enum EnquiryStatus {
+  NEW
+  CALLED
+  CAMPUS_VISITED
+  ADMITTED
+  CLOSED
+}
+
+/// Which part of the site a document belongs to.
+/// CERTIFICATES = Disclosure section B, ACADEMIC = section C, GENERAL = Downloads only.
+enum DocumentSection {
+  CERTIFICATES
+  ACADEMIC
+  GENERAL
+}
+
+enum AlbumCategory {
+  CAMPUS
+  ANNUAL_DAY
+  SPORTS_DAY
+  TRIPS
+  FESTIVALS
+  OTHER
+}
+
+model School {
+  id            String    @id @default(cuid())
+  name          String
+  slug          String    @unique
+  subdomain     String    @unique
+  customDomain  String?   @unique
+  isActive      Boolean   @default(true)
+  planExpiresAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  settings             SchoolSettings?
+  notices              Notice[]
+  posters              PosterBanner[]
+  enquiries            AdmissionEnquiry[]
+  boardResults         BoardResult[]
+  toppers              Topper[]
+  transportRoutes      TransportRoute[]
+  disclosureDocuments  DisclosureDocument[]
+  transferCertificates TransferCertificate[]
+  galleryAlbums        GalleryAlbum[]
+  galleryPhotos        GalleryPhoto[]
+  adminUsers           AdminUser[]
+}
+
+/// Single row per school holding the school profile, contact details,
+/// ticker and the counts shown in Mandatory Disclosure sections D and E.
+model SchoolSettings {
+  id                     String    @id @default(cuid())
+  schoolId               String    @unique
+  school                 School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  schoolName             String
+  schoolNameKn           String    @default("")
+  tagline                String    @default("")
+  taglineKn              String    @default("")
+  boardType              BoardType @default(CBSE)
+  affiliationNo          String    @default("")
+  schoolCode             String    @default("")
+  udiseCode              String    @default("")
+  establishedYear        Int       @default(2000)
+  logoUrl                String    @default("")
+  heroImageUrl           String    @default("")
+  heroHeadline           String    @default("")
+  heroHeadlineKn         String    @default("")
+  heroSubheadline        String    @default("")
+  heroSubheadlineKn      String    @default("")
+  facultyCount           Int       @default(0)
+  admissionYear          String    @default("")
+  admissionFormUrl       String    @default("")
+  principalName          String    @default("")
+  principalQualification String    @default("")
+  principalPhotoUrl      String    @default("")
+  principalMessage       String    @default("")
+  officePhone            String    @default("")
+  principalPhone         String    @default("")
+  whatsappNumber         String    @default("")
+  email                  String    @default("")
+  address                String    @default("")
+  pinCode                String    @default("")
+  mapEmbedUrl            String    @default("")
+  officeHours            String    @default("")
+  tickerText             String    @default("")
+  tickerEnabled          Boolean   @default(false)
+
+  // Disclosure section D - Teaching staff
+  totalTeachers          Int       @default(0)
+  pgtCount               Int       @default(0)
+  tgtCount               Int       @default(0)
+  prtCount               Int       @default(0)
+  teacherSectionRatio    String    @default("")
+  specialEducator        String    @default("")
+  counsellor             String    @default("")
+
+  // Disclosure section E - Infrastructure
+  campusAreaSqm          Int       @default(0)
+  classroomsCount        Int       @default(0)
+  classroomSizeSqm       String    @default("")
+  labsCount              Int       @default(0)
+  labSizeSqm             String    @default("")
+  internetFacility       Boolean   @default(false)
+  boysToilets            Int       @default(0)
+  girlsToilets           Int       @default(0)
+  inspectionVideoUrl     String    @default("")
+
+  updatedAt              DateTime  @updatedAt
+}
+
+model Notice {
+  id             String         @id @default(cuid())
+  schoolId       String
+  school         School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  title          String
+  body           String         @default("")
+  category       NoticeCategory @default(CIRCULAR)
+  /// Public URL of the attached PDF circular or photo notice ("" when none)
+  attachmentUrl  String         @default("")
+  attachmentName String         @default("")
+  /// "pdf", "image" or "" (no attachment)
+  attachmentKind String         @default("")
+  isPinned       Boolean        @default(false)
+  isPublished    Boolean        @default(true)
+  noticeDate     DateTime       @default(now())
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([schoolId, isPublished, category, noticeDate])
+  @@index([schoolId, isPinned, noticeDate])
+}
+
+model PosterBanner {
+  id        String    @id @default(cuid())
+  schoolId  String
+  school    School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  title     String
+  imageUrl  String    @default("")
+  ctaText   String    @default("Apply Online")
+  isActive  Boolean   @default(false)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([schoolId, isActive, updatedAt])
+}
+
+model AdmissionEnquiry {
+  id            String        @id @default(cuid())
+  schoolId      String
+  school        School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  studentName   String
+  /// Class code, see src/lib/constants.ts (NURSERY, LKG, UKG, 1-10, PUC1, PUC2)
+  classApplying String
+  parentName    String
+  /// 10-digit Indian mobile number without country code
+  mobile        String
+  locality      String
+  status        EnquiryStatus @default(NEW)
+  notes         String        @default("")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([schoolId, status, createdAt])
+  @@index([schoolId, classApplying])
+  @@index([schoolId, createdAt])
+}
+
+model BoardResult {
+  id           String   @id @default(cuid())
+  schoolId     String
+  school       School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  /// e.g. "2025-26"
+  academicYear String
+  /// e.g. "Class 10 (CBSE)", "SSLC", "2nd PUC - Science"
+  examLabel    String
+  appeared     Int      @default(0)
+  passed       Int      @default(0)
+  distinctions Int      @default(0)
+  passPercent  Float    @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([schoolId, academicYear])
+}
+
+model Topper {
+  id           String   @id @default(cuid())
+  schoolId     String
+  school       School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name         String
+  examLabel    String
+  academicYear String
+  percentage   Float
+  photoUrl     String   @default("")
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([schoolId, academicYear, sortOrder])
+}
+
+model TransportRoute {
+  id                 String   @id @default(cuid())
+  schoolId           String
+  school             School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  routeNumber        String
+  routeName          String   @default("")
+  /// Comma separated list of villages / areas
+  villages           String
+  /// Free text, e.g. "7:10 AM - 7:50 AM"
+  pickupTimes        String
+  busNumber          String   @default("")
+  hasFemaleAttendant Boolean  @default(true)
+  isActive           Boolean  @default(true)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([schoolId, isActive, sortOrder])
+}
+
+model DisclosureDocument {
+  id              String          @id @default(cuid())
+  schoolId        String
+  school          School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  section         DocumentSection
+  title           String
+  fileUrl         String          @default("")
+  issuedOn        DateTime?
+  validUntil      DateTime?
+  /// Also list this file on the public /downloads page
+  showInDownloads Boolean         @default(false)
+  sortOrder       Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([schoolId, section, sortOrder])
+}
+
+/// Transfer Certificates issued (public, searchable list on /downloads)
+model TransferCertificate {
+  id          String   @id @default(cuid())
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  tcNumber    String
+  studentName String
+  admissionNo String   @default("")
+  className   String   @default("")
+  issuedOn    DateTime
+  fileUrl     String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([schoolId, tcNumber])
+  @@index([schoolId, studentName])
+  @@index([schoolId, issuedOn])
+}
+
+model GalleryAlbum {
+  id          String         @id @default(cuid())
+  schoolId    String
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  title       String
+  category    AlbumCategory  @default(OTHER)
+  description String         @default("")
+  coverUrl    String         @default("")
+  eventDate   DateTime?
+  sortOrder   Int            @default(0)
+  photos      GalleryPhoto[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([schoolId, category, sortOrder])
+}
+
+model GalleryPhoto {
+  id        String       @id @default(cuid())
+  schoolId  String
+  school    School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  albumId   String
+  album     GalleryAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String       @default("")
+  width     Int          @default(0)
+  height    Int          @default(0)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
+
+  @@index([schoolId, albumId, sortOrder])
+}
+
+model AdminUser {
+  id             String    @id @default(cuid())
+  schoolId       String
+  school         School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name           String
+  email          String
+  /// 10-digit mobile number without country code
+  mobile         String
+  passwordHash   String
+  /// Bumped on password change so every older login cookie stops working
+  sessionVersion Int       @default(1)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([schoolId, email])
+  @@unique([schoolId, mobile])
+  @@index([schoolId])
+}
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int      @default(1)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}

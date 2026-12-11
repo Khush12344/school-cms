@@ -1,0 +1,23 @@
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# env files
+.env*.local
+.env
+
+# local uploads (dev fallback storage)
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+# logs
+npm-debug.log*
+
+# misc
+.DS_Store
+/.vercel
